@@ -14,7 +14,12 @@ To evaluate the feature, I will run two main performance analyses. The first wil
 
 ***
 
-For the implementation, I will mostly rely on Christer Ericson’s Real‑Time Collision Detection for the theoretical foundations, along with online resources and tutorials that explain octrees and basic 3D collision math. Ericson, C. & Sony Computer Entertainment America. (2005). Real-Time Collision Detection. In The Morgan Kaufmann Series in Interactive 3D Technology. Morgan Kaufmann Publishers. https://www.r-5.org/files/books/computers/algo-list/realtime-3d/Christer_Ericson-Real-Time_Collision_Detection-EN.pdf
+For the implementation, I will mostly rely on Christer Ericson’s Real‑Time Collision Detection for the theoretical foundations, along with online resources and tutorials that explain octrees and basic 3D collision math. 
+
+Ericson, C. & Sony Computer Entertainment America. (2005). Real-Time Collision Detection. In The Morgan Kaufmann Series in Interactive 3D Technology. Morgan Kaufmann Publishers. https://www.r-5.org/files/books/computers/algo-list/realtime-3d/Christer_Ericson-Real-Time_Collision_Detection-EN.pdf
+
 GeeksforGeeks. (2020, January 9). Octree. Insertion and Searching. GeeksforGeeks. https://www.geeksforgeeks.org/dsa/octree-insertion-and-searching/
+
 Skeffles. (2022, April 17). How 2D game collision works (Separating axis theorem) [Video]. YouTube. https://www.youtube.com/watch?v=dn0hUgsok9M
+
 MacroPixel. (2021, November 13). Collision Detection (An overview) (UPDATED!) [Video]. YouTube. https://www.youtube.com/watch?v=oOEnWQZIePs
