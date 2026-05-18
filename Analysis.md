@@ -14,7 +14,25 @@ For this, I developed a class CubeCollider which holds all the data that is need
 
 I wanted to test that the implementation of the SAT is correct, so I added it to a naive collision detection loop in main.cpp. This loop runs through all of the colliders in the scene and performs an O(n²) baseline. While this is a very inefficient method, it is important for creating a baseline; all future optimizations, including the Octree, are compared to this naive approach to gauge performance gains.
 
-<img width="654" height="280" alt="Naive Collision Checks" src="https://github.com/user-attachments/assets/bca4c80f-a993-41ae-a50b-890ef9aa2a02" />
+```C++
+for (auto* c : currentScene->GetColliders())
+    c->is_intersecting = false;
+
+for (int i = 0; i < currentScene->GetColliders().size(); i++)
+{
+
+    for (int j = i + 1; j < currentScene->GetColliders().size(); j++)
+    {
+        naive_checks++;
+        if (currentScene->GetColliders()[i]->intersects(*currentScene->GetColliders()[j]))
+        {
+            naive_collisions++;
+            currentScene->GetColliders()[i]->is_intersecting = true;
+            currentScene->GetColliders()[j]->is_intersecting = true;
+        }
+    }
+}
+```
 
 After this was done, I created an Octree data structure, splitting the world into spatial regions, so that after doing that, I can do fewer checks and remove pairs that can't intersect just because they are too far away. The first thing was the creation of this Octree structure, and each node correctly representing a region of space that had been subdivided. I reused my own CubeCollider rendering system, and I made it so each Octree node can be rendered like a wireframe cube, making debugging simpler. This allowed me to verify that the object was placed in the right nodes and the tree was split as anticipated. Now that there's an Octree, the naive O(n²) loop could be turned into a “broad phase pass”, where we would only have to check the colliders in the same node or adjacent nodes, drastically cutting the number of SAT checks per frame.
 
@@ -24,25 +42,130 @@ In order to continue, I had to come up with a method for populating the Octree. 
 
 How insertion works:
 
-<img width="455" height="315" alt="Octree Insert" src="https://github.com/user-attachments/assets/dfb03fe2-77db-4417-824c-48e31ee72c2b" />
+```C++
+void Octree::insert(Node* node, CubeCollider* collider)
+{
+    int index = 0;
+    bool straddle = false;
+
+    for (int i = 0; i < 3; i++) {
+        float delta = collider->transform.position[i] - node->center[i];
+        if (fabs(delta) < node->half_width + collider->size) {
+            straddle = true;
+            break;
+        }
+        if (delta > 0.0f) index |= (1 << i); // ZYX
+    }
+    if (!straddle && node->child[index]) {
+        insert(node->child[index], collider);
+    } else {
+        node->colliders.push_back(collider);
+    }
+}
+````
 
 This approach was not suitable for OBBs, however, since the extent of an OBB along an axis is influenced not only by the size of the OBB, but also by its orientation. The correct way to do this is to calculate the OBB’s orthographic radius on each node axis of the octree. I could use the OBB's half‑sizes and the dot products of the OBB's orientation matrix against the X, Y, and Z planes to accurately determine if the OBB overlaps a plane of division. This radius will provide proper straddling for rotated boxes and will only place an object in children nodes when it is a complete fit in one octant. The only downside of this method is that it requires a few additional dot-product calculations, but the accuracy gained is essential for handling rotated objects correctly.
 
-<img width="446" height="447" alt="Octree Insert" src="https://github.com/user-attachments/assets/0277eb2f-8bcd-4f51-9d67-99694e45f0a6" />
+```C++
+void Octree::insert(Node* node, CubeCollider* collider)
+{
+    OBB obb = collider->get_OBB();
+
+    int index = 0;
+    bool straddle = false;
+
+    for (int i = 0; i < 3; i++) {
+        float delta = obb.center[i] - node->center[i];
+
+        float projectedRadius =
+            fabs(obb.axes[0][i]) * obb.halfSize.x +
+            fabs(obb.axes[1][i]) * obb.halfSize.y +
+            fabs(obb.axes[2][i]) * obb.halfSize.z;
+
+        if (std::fabs(delta) < projectedRadius) {
+            straddle = true;
+            break;
+        }
+        if (delta > 0.0f) index |= (1 << i); // ZYX
+    }
+    if (!straddle && node->child[index]) {
+        insert(node->child[index], collider);
+    } else {
+        node->colliders.push_back(collider);
+    }
+}
+```
+
 
 Once the Octree is populated, the next step is to efficiently detect collisions between the colliders stored in its nodes. The collision‑checking function performs this in three stages: intra-node checks, parent-child checks, and sibling checks, followed by a recursive descent into the child nodes. This ensures that all potentially intersecting pairs are tested exactly once, without falling back to the naive O(n²) approach.
 
 Intra‑node collision checks:
 
-<img width="412" height="224" alt="Intra‑Node Collision Checks" src="https://github.com/user-attachments/assets/a514a42d-3080-4063-ab21-e6ce6e5130d9" />
+```C++
+for (size_t i = 0; i < node->colliders.size(); i++)
+{
+    for (size_t j = i + 1; j < node->colliders.size(); j++)
+    {
+        octree_checks++;
+        if (node->colliders[i]->intersects(*node->colliders[j]))
+        {
+            octree_collisions++;
+            node->colliders[i]->is_intersecting = true;
+            node->colliders[j]->is_intersecting = true;
+        }
+    }
+}
+```
 
 Parent-Child collision checks:
 
-<img width="341" height="281" alt="Parent-Child Collision Checks" src="https://github.com/user-attachments/assets/a39eb6ef-268e-4433-8d28-3e9ef545b28c" />
+```C++
+for (int c = 0; c < 8; c++)
+{
+    Node* child = node->child[c];
+    if (!child) continue;
+
+    for (CubeCollider* a : node->colliders)
+        for (CubeCollider* b : child->colliders)
+        {
+            octree_checks++;
+            if (a->intersects(*b))
+            {
+                octree_collisions++;
+                a->is_intersecting = true;
+                b->is_intersecting = true;
+            }
+        }
+}
+```
 
 Sibling collision checks:
 
-<img width="377" height="377" alt="Sibling Collision Checks" src="https://github.com/user-attachments/assets/0273e311-6d5f-47bf-a1a4-6dc9374426ef" />
+```C++
+for (int a = 0; a < 8; a++)
+{
+    Node* A = node->child[a];
+    if (!A) continue;
+
+    for (int b = a + 1; b < 8; b++)
+    {
+        Node* B = node->child[b];
+        if (!B) continue;
+
+        for (CubeCollider* ca : A->colliders)
+            for (CubeCollider* cb : B->colliders)
+            {
+                octree_checks++;
+                if (ca->intersects(*cb))
+                {
+                    octree_collisions++;
+                    ca->is_intersecting = true;
+                    cb->is_intersecting = true;
+                }
+            }
+    }
+}
+```
 
 Finally, the function recursively processes each child node. This ensures that the entire tree is traversed and that collision checks are performed at every level.
 
@@ -57,8 +180,25 @@ The program initializes a benchmark run with a number of frames the tool should 
 When the recording finishes, an auto-generated CSV file is created. The file is structured as a table of one row per frame and followed by a metadata header with the collision mode and number of cubes. The FPS, frame time, and number of collision checks are shown in each row. The results stay fit in this compact format, which helps it to be loaded into spreadsheets or plotting tools to visually compare results.
 The benchmarking tool emphasizes the simplicity of the system - only the essential timing and collision check data are recorded, and then exported in a clean format - in order to create a solid baseline assessing the performance characteristics of all the implemented collision detection strategies during the project.
 
-<img width="608" height="282" alt="Updating every frame" src="https://github.com/user-attachments/assets/e6d843c8-81e2-4588-bb36-219f9ef867c2" />
+```C+
+void Benchmark::update(float delta_time, int cube_count, int collision_checks)
+{
+    if (!is_recording) return;
 
+    fps_history.push_back(1.0f / delta_time);
+    ms_history.push_back(delta_time * 1000.0f);
+    collision_checks_history.push_back(collision_checks);
+    frame_count++;
+
+
+    if (frame_count >= target_frames)
+    {
+        is_recording = false;
+        double currentTime = glfwGetTime();
+        save("benchmarks/fps_output_" + std::to_string(currentTime) + ".csv", cube_count);
+    }
+}
+```
 <img width="523" height="202" alt="Data Overview" src="https://github.com/user-attachments/assets/a4472e3a-e37b-4b5a-aa12-3ddf23cdcaa1" />
 
 # Test and Analysis
