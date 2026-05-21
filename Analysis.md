@@ -228,4 +228,4 @@ A separate depth test is performed, resulting in the lowest and most stable delt
 ## Stress test and Limitations
 The current limits are also affected from a rendering point of view, such as the number of draw calls. The actual object ceiling is much higher, as with instancing and batching, many more cubes can be rendered while not impacting the performance of collision on the CPU. 
 
-Finally, a dedicated stress test with a loose Octree at a depth of 4 showed that the system can render and process collision checks for approximately 180000 colliders, which is very impressive considering the number of colliders a typical real-time game may contain.
+Finally, a dedicated stress test with a loose Octree at a depth of 4 showed that the system can render and process collision checks for approximately 300000 colliders with 0.1FPS, which is very impressive considering the number of colliders a typical real-time game may contain.
