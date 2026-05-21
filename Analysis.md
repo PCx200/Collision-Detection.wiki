@@ -6,6 +6,12 @@ However, SAT becomes extremely expensive when applied to large numbers of object
 
 For this project, I implement OBB collision detection using the traditional SAT approach, described by Ericson (2005), combined with both strict and loose Octree variants to evaluate their performance characteristics. The goal is to measure how Octree depth, node size, and looseness influence the number of collision checks and overall frame time. These experiments reflect common engine development concerns, where balancing accuracy and performance is crucial for scalable real-time systems.
 
+**Referencess**
+
+Ericson, C. & Sony Computer Entertainment America. (2005). Real-Time Collision Detection. In The Morgan Kaufmann Series in Interactive 3D Technology. Morgan Kaufmann Publishers. https://www.r-5.org/files/books/computers/algo-list/realtime-3d/Christer_Ericson-Real-Time_Collision_Detection-EN.pdf
+
+Skeffles. (2022, April 17). How 2D game collision works (Separating axis theorem) [Video]. YouTube. https://www.youtube.com/watch?v=dn0hUgsok9M
+
 # Research and Implementation
 
 Since I was going to start implementing the collision detection system, I wanted to first get to know the basics of how collision detection works and what methods are used in most real-time engines. The starting idea was to have a basic Axis-Aligned Bounding-Box (AABB) collision system with the help of SAT. When I met with my professor, however, we discussed this, and I was told not to bother with the AABB stage at all. However, an AABB, being less general and less applicable to the purposes of the project, seemed to be a more complicated problem to deal with than Oriented Bounding-Box (OBB) collision detection, and so would be simpler to avoid altogether.
@@ -203,3 +209,23 @@ void Benchmark::update(float delta_time, int cube_count, int collision_checks)
 
 # Test and Analysis
 
+## Test Naive vs Strict Octree vs Loose Octree with Same Amount of Objects
+The first benchmark is the time it takes to perform the three collision detection methods using a naive SAT with a nested loop, strict octree, and loose octree (per frame, tested on 440 cubes). Across the full range of samples, the naive approach consistently sits an order of magnitude higher in cost - between 15-30ms per frame, often with sharp spikes across the entire sample set. The strict octree is still in the range of 2–5 ms with occasional peaks, while the loose octree is still near 1 ms and is in the most stable range of the three. This clearly shows that both octree‑based methods drastically reduce the time spent on collision detection compared to the naive method, with the loose octree offering the best raw performance, at the cost of some precision.
+
+<img width="933" height="420" alt="SameAmountOfObjects" src="https://github.com/user-attachments/assets/68687da8-8411-4f14-b95a-0a2d977e726d" />
+
+## Test with Max Amount of Objects at 60 FPS
+The second benchmark aims to build upon this and explore how many objects can be simulated at 60 frames per second (fps) by each method. If the seeds, objects are distributed into, and the maximum depth on the octree is 4, the naive method can maintain 60 FPS around 440 objects, the strict octree will have about 1230 objects, and the loose octree will have about 6230 objects. The naive and strict octree gives nearly the same and very precise collisions, while the loose octree gives fewer collision checks, and sometimes it does not detect collisions because of its loose spatial restriction. 
+
+<img width="602" height="391" alt="MaxObjectsOn60FPSAverage" src="https://github.com/user-attachments/assets/5b92e9b3-51f9-4c0b-95b8-adf337361da7" />
+<img width="591" height="350" alt="ObjectCount" src="https://github.com/user-attachments/assets/24788540-22f6-41fc-9555-8ec34771234c" />
+
+## Test on Different Octree Depths
+A separate depth test is performed, resulting in the lowest and most stable delta time found at depths of 3 and 4, with good performance precision at a depth of 4. A shallower tree would overload nodes, and a deeper tree would add unnecessary overhead.
+
+<img width="930" height="500" alt="DifferentOctreeDepths" src="https://github.com/user-attachments/assets/2aa9f996-35e9-4aea-9498-cd99f9cbb0c7" />
+
+## Stress test and Limitations
+The current limits are also affected from a rendering point of view, such as the number of draw calls. The actual object ceiling is much higher, as with instancing and batching, many more cubes can be rendered while not impacting the performance of collision on the CPU. 
+
+Finally, a dedicated stress test with a loose Octree at a depth of 4 showed that the system can render and process collision checks for approximately 180000 colliders, which is very impressive considering the number of colliders a typical real-time game may contain.
